@@ -7000,7 +7000,10 @@ setInterval(() => {
 //    never counted) and ALL worn gear; everything else drops as
 //    standard piles where you fell. SKULLED drops EVERYTHING —
 //    the whole backpack AND every worn piece. The bank is never
-//    touched. Piles follow the standard pile rules: anyone in
+//    touched. One exemption, the app's rule: starter-kit pieces
+//    never drop — online that is the Nooby sword (WILD_NEVER_DROP),
+//    kept from the backpack pool and the worn drop alike, skulled
+//    or not, and never counted against the 3 kept stacks. Piles follow the standard pile rules: anyone in
 //    range can loot them, 3-minute despawn (the app keeps loot on
 //    the ground until picked up — online's shared pile lifetime
 //    wins; documented deviation). Respawn is the plaza, as usual.
@@ -7039,6 +7042,14 @@ const WILD_OBELISK_POS = { x: 700, y: 830 };
 const TELEBLOCK_MS = 12000;
 const PKER_RESPAWN_MS = 25000;
 const WILD_PAIR_IDLE_TICKS = 100; // 60s with no swing attempt breaks a fight off
+// Starter-kit pieces never drop (the app's rule: basic starter-kit
+// pieces are exempt from death drops entirely). The online starter
+// kit's only piece is the Nooby sword every account is born with —
+// it stays out of the wild-death risk pool (backpack AND worn,
+// skulled or not) and never counts against the 3 kept stacks.
+// Gold is currency, not a starter piece: it drops / is kept by
+// value exactly like any other stack.
+const WILD_NEVER_DROP = new Set(['nooby_sword']);
 const PRAYER_FOR_ATTACK_STYLE = { melee: 'melee', ranged: 'missiles', magic: 'magic' };
 function isWildArea(a) { return WILD_AREAS.includes(a); }
 function clamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
@@ -7252,10 +7263,12 @@ function wildDeath(key, killerName, opts = {}) {
   const dx = sess.x, dy = sess.y;
   const jit = () => (Math.random() * 24 - 12);
   // Risk pool: every backpack stack except personal notes (Stage 9:
-  // a note is personal — it is never dropped, traded or staked).
+  // a note is personal — it is never dropped, traded or staked) and
+  // starter-kit pieces (WILD_NEVER_DROP — the Nooby sword is never
+  // at risk and never counts against the 3 kept stacks).
   const entries = profile.backpack
     .map((s, i) => ({ s, i, value: stackValueOf(s.item, s.qty) }))
-    .filter((e) => { const d = itemDef(e.s.item); return !(d && d.kind === 'note'); });
+    .filter((e) => { const d = itemDef(e.s.item); return !(d && d.kind === 'note') && !WILD_NEVER_DROP.has(e.s.item); });
   let kept = [];
   let lost = entries;
   if (!wasSkulled) {
@@ -7270,7 +7283,7 @@ function wildDeath(key, killerName, opts = {}) {
   if (wasSkulled && profile.worn) {
     for (const slot of WORN_SLOTS) {
       const it = profile.worn[slot];
-      if (it) { spawnPile(area, it, 1, dx + jit(), dy + jit(), profile.username); profile.worn[slot] = null; gearLost.push(it); }
+      if (it && !WILD_NEVER_DROP.has(it)) { spawnPile(area, it, 1, dx + jit(), dy + jit(), profile.username); profile.worn[slot] = null; gearLost.push(it); }
     }
   }
   syncGoldMirror(profile);
@@ -7292,7 +7305,7 @@ function wildDeath(key, killerName, opts = {}) {
     ? '☠ You logged out mid-fight in the Wilderness — that counts as a death there.'
     : `☠ You died in the Wilderness${killerName ? ` — ${killerName} got you` : ''}!`
       + (wasSkulled
-        ? ' You were 💀 SKULLED, so EVERYTHING dropped — backpack and worn gear.'
+        ? ' You were 💀 SKULLED, so everything dropped — backpack and worn gear. (Only a starter-kit sword is safe from the wild.)'
         : (kept.length ? ` You kept your ${kept.length} most valuable stack${kept.length > 1 ? 's' : ''} and everything you were wearing.` : ''))
       + ((lost.length || gearLost.length) ? ' The rest lies where you fell — run back and grab the piles before someone else does (they fade in 3 minutes).' : '')
       + ' Your bank was never touched.';
