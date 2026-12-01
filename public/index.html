@@ -2219,6 +2219,43 @@ function stoneTexture(rx,ry){
  }
  const t=new THREE.CanvasTexture(c); t.wrapS=t.wrapT=THREE.RepeatWrapping; t.repeat.set(rx||6,ry||4); return t;
 }
+/* Graphics pass (2026-12-01): BIG stone tiles for the plaza floor
+   (Derek's 2026-11-26 picture, Stage 2) — two large slabs per canvas
+   with dark grout lines and per-tile shade variation, so the paved
+   centre reads as flagstones, not cobble noise. */
+function plazaTileTexture(){
+ const c=document.createElement('canvas'); c.width=c.height=512; const g=c.getContext('2d');
+ g.fillStyle='#33302a'; g.fillRect(0,0,512,512); // dark grout
+ const shades=['#6f6a5e','#787366','#666157','#7d7769'];
+ const rnd=rng45(4601);
+ for(let j=0;j<2;j++) for(let i=0;i<2;i++){
+   const x=i*256+7, y=j*256+7, w=242, h=242, k=j*2+i;
+   g.fillStyle=shades[k%shades.length]; g.fillRect(x,y,w,h);
+   for(let s=0;s<260;s++){ g.fillStyle=['rgba(0,0,0,0.10)','rgba(255,244,214,0.08)','rgba(40,36,30,0.12)'][(s+k)%3]; g.fillRect(x+rnd()*w,y+rnd()*h,3,3); }
+   g.fillStyle='rgba(255,240,200,0.07)'; g.beginPath(); g.ellipse(x+w*0.36,y+h*0.30,w*0.30,h*0.20,-0.4,0,Math.PI*2); g.fill();
+   g.fillStyle='rgba(0,0,0,0.10)'; g.beginPath(); g.ellipse(x+w*0.66,y+h*0.74,w*0.26,h*0.16,0.3,0,Math.PI*2); g.fill();
+   g.strokeStyle='rgba(255,246,220,0.10)'; g.lineWidth=2; g.strokeRect(x+2,y+2,w-4,h-4);
+ }
+ const t=new THREE.CanvasTexture(c); t.wrapS=t.wrapT=THREE.RepeatWrapping; t.repeat.set(10,7); return t;
+}
+/* Graphics pass (2026-12-01): brick courses for wall/house dressing. */
+function brickTexture(rx,ry){
+ const c=document.createElement('canvas'); c.width=c.height=256; const g=c.getContext('2d');
+ g.fillStyle='#7a6a58'; g.fillRect(0,0,256,256); // mortar
+ const shades=['#8a4a38','#93523e','#7e4232','#9a5844','#864636'];
+ const rnd=rng45(4602);
+ const bh=32, bw=84;
+ for(let row=0;row<8;row++){
+   const off=(row%2)? -bw/2:0;
+   for(let bx=-1;bx<4;bx++){
+     const x=off+bx*bw+3, y=row*bh+3;
+     g.fillStyle=shades[Math.abs(row*3+bx)%shades.length]; g.fillRect(x,y,bw-6,bh-6);
+     for(let s=0;s<26;s++){ g.fillStyle=['rgba(0,0,0,0.10)','rgba(255,220,190,0.07)'][(s+row)%2]; g.fillRect(x+rnd()*(bw-8),y+rnd()*(bh-8),3,2); }
+     g.fillStyle='rgba(255,235,210,0.08)'; g.fillRect(x,y,bw-6,3);
+   }
+ }
+ const t=new THREE.CanvasTexture(c); t.wrapS=t.wrapT=THREE.RepeatWrapping; t.repeat.set(rx||4,ry||1); return t;
+}
 /* Wood planks (Stage 8): stalls, the tournament dais, the dock. */
 function woodTexture(base){
  const c=document.createElement('canvas'); c.width=c.height=128; const g=c.getContext('2d');
@@ -2368,6 +2405,103 @@ function pathStrip(parent,x1,z1,x2,z2,w){
  m.rotation.y=Math.atan2(x2-x1,z2-z1);
  m.receiveShadow=true; (parent||scene).add(m); return m;
 }
+/* ================= Stage 47: TOWN FEEL (Derek, 2026-12-01:
+   "Update graphics to feel more in a town") =================
+   Dressing only, built alongside the HUD-picture Stage 2 pass
+   (which owns the plaza floor re-tile and wall dressing — this
+   pass touches neither the ground planes nor the castle walls,
+   so the two land independently). Nothing here moves a fixture,
+   gate, shop or NPC, and town scenery is pass-through like every
+   fence and tree in this game, so collision is unchanged.
+   Repeated props share ONE geometry/material set (built lazily
+   in townAssets47) and the smoke loop allocates nothing. */
+const chimneySmokes47=[]; // {mesh,gate,x,y0,z,phase} — advanced in animate()
+function townAssets47(){
+ if(townAssets47._a) return townAssets47._a;
+ townAssets47._a={
+  smokeGeo:new THREE.SphereGeometry(0.5,8,6),
+  smokeMat:new THREE.MeshLambertMaterial({color:0xd6dade,transparent:true,opacity:0.30,depthWrite:false}),
+  postGeo:new THREE.BoxGeometry(0.15,2.7,0.15),
+  ironMat:new THREE.MeshLambertMaterial({color:0x2e2a26}),
+  lampGlowMat:new THREE.MeshBasicMaterial({color:0xffc873}),
+  lampGlowGeo:new THREE.BoxGeometry(0.36,0.44,0.36),
+  lampCapGeo:new THREE.ConeGeometry(0.42,0.3,4),
+  crateGeo:new THREE.BoxGeometry(0.85,0.85,0.85),
+  crateMat:new THREE.MeshLambertMaterial({map:woodTexture('#74552a')}),
+  barrelGeo:new THREE.CylinderGeometry(0.42,0.42,1.1,10),
+  barrelMat:new THREE.MeshLambertMaterial({map:woodTexture('#6b4a26')}),
+  bandGeo:new THREE.CylinderGeometry(0.435,0.435,0.07,10),
+  bandMat:new THREE.MeshLambertMaterial({color:0x3a3a41}),
+ };
+ return townAssets47._a;
+}
+/* Three soft puffs per chimney, parented to the house's AREA
+   group (gate) so animate() can skip whole hidden areas at once.
+   The chimney stands at house-local (1.7, 0.9); the spawn point
+   is its top, rotated into area coords here, once. */
+function registerChimneySmoke47(gate,x,z,rotY){
+ const A=townAssets47(), root=gate||scene;
+ const cx=x+1.7*Math.cos(rotY)+0.9*Math.sin(rotY), cz=z-1.7*Math.sin(rotY)+0.9*Math.cos(rotY);
+ for(let i=0;i<3;i++){
+  const m=new THREE.Mesh(A.smokeGeo,A.smokeMat); m.position.set(cx,6.0,cz); root.add(m);
+  chimneySmokes47.push({mesh:m,gate:root,x:cx,y0:6.0,z:cz,phase:(chimneySmokes47.length*0.37)%1});
+ }
+}
+function addCrate47(parent,x,z,y,rotY){
+ const A=townAssets47(); const m=new THREE.Mesh(A.crateGeo,A.crateMat);
+ m.position.set(x,(y||0)+0.425,z); m.rotation.y=rotY||0; m.castShadow=true; (parent||scene).add(m); return m;
+}
+function addBarrel47(parent,x,z){
+ const A=townAssets47(); const g=new THREE.Group(); g.position.set(x,0,z); (parent||scene).add(g);
+ const b=new THREE.Mesh(A.barrelGeo,A.barrelMat); b.position.y=0.55; b.castShadow=true; g.add(b);
+ for(const by of [0.25,0.85]){ const band=new THREE.Mesh(A.bandGeo,A.bandMat); band.position.y=by; g.add(band); }
+ return g;
+}
+/* A street lamp: iron post, warm lantern head, little cap. The
+   head is a basic (unlit) material so it reads as lit in the
+   sunlit scene WITHOUT a real point light — the plaza's light
+   budget stays exactly where it was. */
+function buildLamp47(parent,x,z){
+ const A=townAssets47(); const g=new THREE.Group(); g.position.set(x,0,z); (parent||scene).add(g);
+ const post=new THREE.Mesh(A.postGeo,A.ironMat); post.position.y=1.35; post.castShadow=true; g.add(post);
+ const lamp=new THREE.Mesh(A.lampGlowGeo,A.lampGlowMat); lamp.position.y=2.85; g.add(lamp);
+ const cap=new THREE.Mesh(A.lampCapGeo,A.ironMat); cap.position.y=3.22; cap.rotation.y=Math.PI/4; g.add(cap);
+ return g;
+}
+/* The town well: stone ring, dark water, two posts, a pitched
+   shingle roof on a crossbar, rope and bucket. */
+function buildWell47(parent,x,z){
+ const g=new THREE.Group(); g.position.set(x,0,z); (parent||scene).add(g);
+ const ring=new THREE.Mesh(new THREE.CylinderGeometry(1.5,1.62,0.95,10),new THREE.MeshLambertMaterial({map:stoneTexture(2,1)})); ring.position.y=0.48; g.add(ring);
+ const water=new THREE.Mesh(new THREE.CircleGeometry(1.28,10),new THREE.MeshBasicMaterial({color:0x14202c})); water.rotation.x=-Math.PI/2; water.position.y=0.82; g.add(water);
+ const woodM=new THREE.MeshLambertMaterial({map:woodTexture('#5d4020')});
+ boxM(0.16,2.3,0.16,woodM,-1.4,1.15,0,g); boxM(0.16,2.3,0.16,woodM,1.4,1.15,0,g);
+ boxM(3.3,0.14,0.14,woodM,0,2.24,0,g); // crossbar
+ const roof=new THREE.Mesh(new THREE.ConeGeometry(2.35,1.05,4),new THREE.MeshLambertMaterial({map:roofTexture()})); roof.position.y=2.95; roof.rotation.y=Math.PI/4; roof.scale.set(1.15,1,0.75); g.add(roof);
+ const rope=new THREE.Mesh(new THREE.CylinderGeometry(0.03,0.03,0.75,5),woodM); rope.position.y=1.86; g.add(rope);
+ box(0.44,0.4,0.44,0x6e5636,0,1.42,0,g); // the bucket
+ shadowify(g);
+ return g;
+}
+/* A hand cart: plank bed, side rails, two big wheels, handles
+   tipped down to the ground, left where a carter dropped it. */
+function buildCart47(parent,x,z,rotY){
+ const g=new THREE.Group(); g.position.set(x,0,z); g.rotation.y=rotY||0; (parent||scene).add(g);
+ const woodM=new THREE.MeshLambertMaterial({map:woodTexture('#74552a')});
+ boxM(2.0,0.16,1.15,woodM,0,0.82,0,g); // bed
+ boxM(2.0,0.4,0.1,woodM,0,1.05,0.55,g); boxM(2.0,0.4,0.1,woodM,0,1.05,-0.55,g); // side rails
+ boxM(0.1,0.4,1.15,woodM,0.98,1.05,0,g); boxM(0.1,0.4,1.15,woodM,-0.98,1.05,0,g); // end rails
+ const wheelM=new THREE.MeshLambertMaterial({map:woodTexture('#5a4020')});
+ for(const wz of [-0.66,0.66]){ const w=new THREE.Mesh(new THREE.CylinderGeometry(0.58,0.58,0.12,12),wheelM); w.rotation.x=Math.PI/2; w.position.set(0,0.58,wz); g.add(w); }
+ for(const hz of [-0.35,0.35]){ const h=boxM(1.3,0.09,0.09,woodM,1.55,0.62,hz,g); h.rotation.z=-0.32; } // handles
+ shadowify(g);
+ return g;
+}
+/* A low hedge run (alongZ: the run follows the z axis). */
+function buildHedge47(parent,x,z,len,alongZ){
+ const m=new THREE.Mesh(new THREE.BoxGeometry(alongZ?0.75:len,0.85,alongZ?len:0.75),foliageMat('#2c5e26',['#24501e','#38702f','#1e4519']));
+ m.position.set(x,0.42,z); m.castShadow=true; (parent||scene).add(m); return m;
+}
 /* Stage 25: a simple textured house — plaster (stone=0) or stone
    (stone=1) walls, corner timbers, a pitched shingle roof, a door
    on the +z face and warm glowing windows. Pure scenery. */
@@ -2386,6 +2520,18 @@ function buildHouse(parent,x,z,rotY,stone){
  const winM=new THREE.MeshBasicMaterial({color:0xffd75e});
  boxM(0.95,0.95,0.1,winM,-1.9,1.9,2.62,g); boxM(0.95,0.95,0.1,winM,1.9,1.9,2.62,g); // front windows
  boxM(0.1,0.95,0.95,winM,3.22,1.9,0,g); // side window
+ // Stage 47 (Town feel): the lived-in details on every house —
+ // a chimney through the roof slope (its smoke is registered
+ // for animate()), flower boxes under the front windows, and a
+ // log pile stacked by the side wall.
+ const chimM=stone? new THREE.MeshLambertMaterial({map:stoneTexture(1,1)}) : new THREE.MeshLambertMaterial({color:0x8a4a38});
+ const chim=new THREE.Mesh(new THREE.BoxGeometry(0.72,1.8,0.72),chimM); chim.position.set(1.7,4.95,0.9); g.add(chim);
+ boxM(0.92,0.18,0.92,chimM,1.7,5.9,0.9,g); // chimney cap
+ const folM=foliageMat('#2c5e26',['#24501e','#38702f','#1e4519']);
+ for(const wx of [-1.9,1.9]){ boxM(1.05,0.22,0.26,woodM,wx,1.32,2.72,g); const fl=new THREE.Mesh(new THREE.SphereGeometry(0.30,7,6),folM); fl.position.set(wx,1.52,2.74); fl.scale.y=0.6; g.add(fl); } // flower boxes
+ const logM=new THREE.MeshLambertMaterial({map:woodTexture('#74552a')});
+ for(let li=0;li<3;li++){ const log=new THREE.Mesh(new THREE.CylinderGeometry(0.17,0.17,1.5,7),logM); log.rotation.z=Math.PI/2; log.position.set(4.05,0.18+(li>1?0.33:0),1.7+(li%2)*0.36); g.add(log); } // log pile
+ registerChimneySmoke47(parent,x,z,rotY||0);
  shadowify(g);
  return g;
 }
@@ -2804,13 +2950,81 @@ function buildSky45(){
  skyClouds45={group:grp,puffs};
  return grp;
 }
+/* ===== Graphics pass (Derek, 2026-12-01: "Update graphics make it
+   less boring") ===== Ambient life layered over the existing world,
+   all following the snowFall pattern: one shared geometry/material
+   per family, capped counts, and animate() advances a system ONLY
+   while its area is on screen. Nothing here moves a fixture, gate,
+   path or spawn, and no new lights are added (emissive/basic only). */
+let moteFields={}; // area -> {pts,pos,baseY,speed,phase,count}
+let emberField=null; // mine only {pts,pos,speed,phase,anchor,count,mat}
+let torchFlames=[]; // gateway-post flames {outer,inner,phase}, flickered in animate()
+let birdFlock=[]; // {grp,wingL,wingR,cx,cz,r,h,ang,speed,phase,flap,area}
+let coveSheen=null; // {tex,mat} the cove's animated water shimmer
+const MOTE_AREAS={plaza:120,gathering:80,cove:110,training_grounds:100};
+function buildMotes(root,area){
+ const count=MOTE_AREAS[area]||0; if(!count) return;
+ const pos=new Float32Array(count*3), baseY=new Float32Array(count), speed=new Float32Array(count), phase=new Float32Array(count);
+ const rnd=rng45(4610+area.length*7+count);
+ for(let i=0;i<count;i++){ pos[i*3]=-78+rnd()*156; baseY[i]=0.6+rnd()*6.5; pos[i*3+1]=baseY[i]; pos[i*3+2]=-43+rnd()*86; speed[i]=0.5+rnd()*0.9; phase[i]=rnd()*Math.PI*2; }
+ const geo=new THREE.BufferGeometry(); geo.setAttribute('position',new THREE.BufferAttribute(pos,3));
+ const pts=new THREE.Points(geo,new THREE.PointsMaterial({color:0xffe9a8,size:0.55,transparent:true,opacity:0.7,depthWrite:false}));
+ pts.frustumCulled=false; root.add(pts);
+ moteFields[area]={pts,pos,baseY,speed,phase,count};
+}
+function buildEmbers(root){
+ const COUNT=110, pos=new Float32Array(COUNT*3), speed=new Float32Array(COUNT), phase=new Float32Array(COUNT), anchor=new Float32Array(COUNT*2);
+ const rnd=rng45(4611);
+ const spots=[[62,26],[50,33],[-28,-40],[28,-40],[72,-12]]; // furnace, anvil, the three mine torches (world coords, as built)
+ for(let i=0;i<COUNT;i++){
+   let ax,az;
+   if(i<66){ const s=spots[i%3]; ax=s[0]+(rnd()-0.5)*10; az=s[1]+(rnd()-0.5)*10; }
+   else if(i<88){ const s=spots[3+(i%2)]; ax=s[0]+(rnd()-0.5)*7; az=s[1]+(rnd()-0.5)*7; }
+   else { ax=-70+rnd()*145; az=-40+rnd()*80; }
+   anchor[i*2]=ax; anchor[i*2+1]=az;
+   pos[i*3]=ax+(rnd()-0.5)*2; pos[i*3+1]=0.3+rnd()*6; pos[i*3+2]=az+(rnd()-0.5)*2;
+   speed[i]=0.8+rnd()*1.3; phase[i]=rnd()*Math.PI*2;
+ }
+ const geo=new THREE.BufferGeometry(); geo.setAttribute('position',new THREE.BufferAttribute(pos,3));
+ const mat=new THREE.PointsMaterial({color:0xff8a3c,size:0.5,transparent:true,opacity:0.9,depthWrite:false});
+ const pts=new THREE.Points(geo,mat); pts.frustumCulled=false; root.add(pts);
+ emberField={pts,pos,speed,phase,anchor,count:COUNT,mat};
+}
+let birdMat46=null, birdWingGeo46=null, birdWingGeoR46=null;
+function buildBirds(root,area,cx,cz,r,h,count,seed){
+ if(!birdMat46){ birdMat46=new THREE.MeshBasicMaterial({color:0x2e3440,side:THREE.DoubleSide});
+   birdWingGeo46=new THREE.PlaneGeometry(1.8,0.55); birdWingGeo46.translate(0.9,0,0);
+   birdWingGeoR46=new THREE.PlaneGeometry(1.8,0.55); birdWingGeoR46.translate(-0.9,0,0); }
+ const rnd=rng45(seed);
+ for(let i=0;i<count;i++){
+   const grp=new THREE.Group();
+   const body=new THREE.Mesh(new THREE.BoxGeometry(0.34,0.26,1.05),birdMat46); grp.add(body);
+   const tail=new THREE.Mesh(new THREE.PlaneGeometry(0.55,0.4),birdMat46); tail.rotation.x=-Math.PI/2; tail.position.set(0,0.02,-0.68); grp.add(tail);
+   const wingL=new THREE.Group(); wingL.position.set(0.15,0.10,0); grp.add(wingL);
+   const wl=new THREE.Mesh(birdWingGeo46,birdMat46); wl.rotation.x=-Math.PI/2; wingL.add(wl);
+   const wingR=new THREE.Group(); wingR.position.set(-0.15,0.10,0); grp.add(wingR);
+   const wr=new THREE.Mesh(birdWingGeoR46,birdMat46); wr.rotation.x=-Math.PI/2; wingR.add(wr);
+   root.add(grp);
+   const ph=rnd()*Math.PI*2;
+   birdFlock.push({grp,wingL,wingR,cx,cz,r:r*(0.85+rnd()*0.3),h:h+rnd()*4,ang:ph,phase:ph,speed:(0.05+rnd()*0.03)*(i%2?1:-1),flap:5.5+rnd()*2,area});
+ }
+}
+function buildCoveSheen(root){
+ const c=document.createElement('canvas'); c.width=c.height=256; const g=c.getContext('2d');
+ g.clearRect(0,0,256,256);
+ for(let i=0;i<7;i++){ const y=i*38+6; const gr=g.createLinearGradient(0,y,0,y+16); gr.addColorStop(0,'rgba(255,255,255,0)'); gr.addColorStop(0.5,'rgba(255,255,255,0.55)'); gr.addColorStop(1,'rgba(255,255,255,0)'); g.fillStyle=gr; g.fillRect(0,y,256,16); }
+ const tex=new THREE.CanvasTexture(c); tex.wrapS=tex.wrapT=THREE.RepeatWrapping; tex.repeat.set(3,5);
+ const mat=new THREE.MeshBasicMaterial({map:tex,color:0xcfeaff,transparent:true,opacity:0.14,depthWrite:false});
+ const m=new THREE.Mesh(new THREE.PlaneGeometry(54,90),mat); m.rotation.x=-Math.PI/2; m.rotation.z=0.35; m.position.set(53,0.045,0); root.add(m);
+ coveSheen={tex,mat};
+}
 function buildPlaza(root){
  const scene=root; // build into the plaza area group (box()/add calls below target it)
  // ground: dark grass (subtle noise texture) — Stage 13: 160x90 world units
  const grass=new THREE.Mesh(new THREE.PlaneGeometry(160,90),new THREE.MeshLambertMaterial({map:noiseTexture('#47703a',['#3d6331','#527a42','#35592b'],16,10)})); // Polish build: richer sunlit green (was #3a5230)
  grass.rotation.x=-Math.PI/2; grass.receiveShadow=true; scene.add(grass);
  // cobblestone-paved centre
- const stone=new THREE.Mesh(new THREE.PlaneGeometry(84,54),new THREE.MeshLambertMaterial({map:stoneTexture(18,12)}));
+ const stone=new THREE.Mesh(new THREE.PlaneGeometry(84,54),new THREE.MeshLambertMaterial({map:plazaTileTexture()})); // Graphics pass (2026-12-01): big flagstone tiles + dark grout (was cobble stoneTexture)
  stone.rotation.x=-Math.PI/2; stone.position.y=0.02; stone.receiveShadow=true; scene.add(stone);
  // bank chest on a stone dais (centre)
  const dais=new THREE.Mesh(new THREE.CylinderGeometry(3.4,3.8,0.5,8),new THREE.MeshLambertMaterial({map:stoneTexture(3,3)}));
@@ -2831,6 +3045,7 @@ function buildPlaza(root){
    awn.position.set(0,2.35,0); awn.userData.act=act; interactives.push(awn); g.add(awn);
    boxM(3.0,0.8,1.4,new THREE.MeshLambertMaterial({map:woodTexture('#74552a')}),0,0.4,0.3,g,act); // wooden counter
    box(0.7,0.7,0.7,0xd4af37,-0.8,1.15,0.3,g,act); box(0.6,0.6,0.6,0xb03a2e,0.7,1.1,0.3,g,act); // goods on counter
+   addCrate47(g,2.35,0.55,0,0.2); addCrate47(g,2.3,0.5,0.85,-0.15); addBarrel47(g,-2.35,0.7); // Stage 47: stock crates + a barrel beside the stall
    const lb=textSprite(s.shop,'#ffffff','rgba(23,19,12,0.85)'); lb.position.set(0,3.6,0); g.add(lb);
  }
  // duel board (tapping it opens the Players panel)
@@ -3058,6 +3273,25 @@ function buildPlaza(root){
      ban.position.set(bx,1.72,bz); scene.add(ban);
    }
  }
+ // Graphics pass (2026-12-01): brick dressing from Derek's picture —
+ // a brick wainscot along the plaza face of the north walls and
+ // brick skirts at the plaza houses' feet. Dressing only: it stands
+ // on the same lines as the walls/houses it trims; no gate, path,
+ // sign or walkable route moves.
+ {
+   const brickMat=new THREE.MeshLambertMaterial({map:brickTexture(6,1)});
+   for(const seg of [wallSegs[0],wallSegs[1],wallSegs[2]]){
+     const trim=new THREE.Mesh(new THREE.BoxGeometry(seg.len,1.05,0.14),brickMat);
+     trim.position.set(seg.midx,0.52,seg.midz+0.55); scene.add(trim);
+   }
+   const skirtMat=new THREE.MeshLambertMaterial({map:brickTexture(5,1)});
+   for(const [hx,hz,side] of [[-64,-18,1],[64,-18,1],[38,40,0],[-30,41,0],[24,-41,0]]){
+     const sk=new THREE.Mesh(new THREE.BoxGeometry(side?5.5:6.7,0.85,side?6.7:5.5),skirtMat);
+     sk.position.set(hx,0.42,hz); scene.add(sk);
+   }
+ }
+ buildMotes(scene,'plaza');
+ buildBirds(scene,'plaza',0,-6,34,26,4,4612);
  // OSRS-basis (Derek, 2026-11-22): a CROWD behind the dais fence,
  // watching the tournament dais like the crowd in his duel video
  // — rows along the back and both sides, two clusters flanking
@@ -3136,6 +3370,35 @@ function buildPlaza(root){
  buildHouse(scene,38,40,Math.PI,0); // south-east, plaster
  buildHouse(scene,-30,41,Math.PI,1); // south-west, stone
  buildHouse(scene,24,-41,0,0); // north edge (east of the dais), plaster
+ // Stage 47 (Town feel): SEVEN more houses ring the plaza, so a
+ // player at spawn stands IN a town, not in a field with stalls.
+ // Same builder, set back at the edges; every spot was checked
+ // clear of the gate arches, the path spokes, the stalls, the
+ // farm and the tree ring, and each gains a Stage 45 grass
+ // exclusion circle below (PLAZA_EX45) so no tufts sprout
+ // through the walls.
+ buildHouse(scene,-38,-41,0,1); // north row, stone
+ buildHouse(scene,-19,-41,0,0); // north row, plaster
+ buildHouse(scene,56,-40,0,0); // north-east, by the Wilderness gate
+ buildHouse(scene,70,15,-Math.PI/2,1); // east row, stone
+ buildHouse(scene,58,40,Math.PI,1); // south-east, stone
+ buildHouse(scene,-56,39,Math.PI,0); // south-west, plaster
+ buildHouse(scene,-71,-7,Math.PI/2,1); // west row, stone
+ // worn dirt spurs from the new front doors to the streets
+ pathStrip(scene,-38,-38,-38,-27.5,2); pathStrip(scene,-19,-38,-19,-27.5,2);
+ pathStrip(scene,56,-37,56,-28.6,2); pathStrip(scene,58,37,58,30.2,2);
+ pathStrip(scene,-56,36,-57,30.5,2); pathStrip(scene,-68,-7,-58,-1,2);
+ // street lamps along the main streets and at two shop corners
+ for(const [lx,lz] of [[2.3,10.5],[-2.3,17],[2.3,34],[2.3,-10.5],[-2.3,-20],[24,2.4],[-24,-2.4],[56,-2.4],[-52,2.4],[49.5,-19.8],[-49.5,-19.8]]) buildLamp47(scene,lx,lz);
+ // the town well, south-east of the bank — a second centrepiece
+ // in the open ground inside the shop paths
+ buildWell47(scene,16,13);
+ // hedges flanking the south high street
+ buildHedge47(scene,3.45,13.5,14,true); buildHedge47(scene,-3.45,13.5,14,true);
+ // lived-in clutter: a hand cart left by the Stake Board path,
+ // barrels and a crate stacked by the bank's west side
+ buildCart47(scene,-47,30.5,0.5);
+ addBarrel47(scene,-8.5,3.2); addBarrel47(scene,-7.6,4.1); addCrate47(scene,-9.4,4.2,0,0.4);
  // trees scattered away from the centre (Stage 13: the original spots
  // x2, plus a second ring filling the new outer ground)
  const treeSpots=[[-68,-34],[-52,32],[-28,-38],[28,38],[52,-34],[68,32],[72,-12],[-72,10],[40,-40],[-40,40],[60,8],[-60,-10],[16,40],[-16,-40],
@@ -3161,9 +3424,9 @@ function buildPlaza(root){
  // cobblestone centre (rect), every dirt path (segments), the
  // farm (rect), the houses (circles) and the dais ring (rect).
  const PLAZA_EX45={
-  rects:[[-42,-27,42,27],[-29,24,-7,39],[-13,-40,13,-22]],
-  circles:[[-64,-18,5.5],[64,-18,5.5],[38,40,5.5],[-30,41,5.5],[24,-41,5.5]],
-  segments:[[0,2,0,-27,2.4],[9,-27,9,-43,2.2],[0,2,0,44,2.4],[-2,0,-79,0,2.4],[2,0,79,0,2.4],[0,0,-44,-21,2.2],[0,0,44,-21,2.2],[0,0,44,21,2.2],[0,0,-44,21,2.2],[-14,-16,14,-16,2.0],[-6,6,-60,31,2.2],[-60,31,-77,42,2.0],[-16,14,-48,43,2.2],[-44,-21,-48,-43,2.2],[-48,-43,-77,-43,2.0],[44,-21,77,-41,2.2],[44,21,77,41,2.2],[0,0,7.5,1.9,1.8]],
+  rects:[[-42,-27,42,27],[-29,24,-7,39],[-13,-40,13,-22],[3.0,6.5,3.9,20.5],[-3.9,6.5,-3.0,20.5]], // last two: Stage 47 hedges
+  circles:[[-64,-18,5.5],[64,-18,5.5],[38,40,5.5],[-30,41,5.5],[24,-41,5.5],[-38,-41,5.5],[-19,-41,5.5],[56,-40,5.5],[70,15,5.5],[58,40,5.5],[-56,39,5.5],[-71,-7,5.5],[16,13,2.6]], // Stage 47: the seven new houses + the well
+  segments:[[0,2,0,-27,2.4],[9,-27,9,-43,2.2],[0,2,0,44,2.4],[-2,0,-79,0,2.4],[2,0,79,0,2.4],[0,0,-44,-21,2.2],[0,0,44,-21,2.2],[0,0,44,21,2.2],[0,0,-44,21,2.2],[-14,-16,14,-16,2.0],[-6,6,-60,31,2.2],[-60,31,-77,42,2.0],[-16,14,-48,43,2.2],[-44,-21,-48,-43,2.2],[-48,-43,-77,-43,2.0],[44,-21,77,-41,2.2],[44,21,77,41,2.2],[0,0,7.5,1.9,1.8],[-38,-38,-38,-27.5,1.8],[-19,-38,-19,-27.5,1.8],[56,-37,56,-28.6,1.8],[58,37,58,30.2,1.8],[-56,36,-57,30.5,1.8],[-68,-7,-58,-1,1.8]], // last six: Stage 47 door spurs
  };
  buildLivingGrass45(scene,'plaza',{...PLAZA_EX45,count:2400,seed:4501,colA:0x2f5b24,colB:0x74b34e});
  buildFlowers45(scene,'plaza',{...PLAZA_EX45,count:130,seed:4501});
@@ -3457,6 +3720,7 @@ function buildGateway(root,x,z,rotY,title,opts){
    boxM(1.3,0.5,1.3,pilM,s*5.0,5.05,0,grp); // cap stone
    const fl=new THREE.Mesh(new THREE.ConeGeometry(0.26,0.65,6),new THREE.MeshBasicMaterial({color:0xff7b24})); fl.position.set(s*5.0,5.62,0); grp.add(fl);
    const fl2=new THREE.Mesh(new THREE.ConeGeometry(0.13,0.40,6),new THREE.MeshBasicMaterial({color:0xffd75e})); fl2.position.set(s*5.0,5.58,0); grp.add(fl2);
+   torchFlames.push({outer:fl,inner:fl2,phase:Math.random()*10}); // Graphics pass: gateway torches flicker in animate() (no light added)
    if(opts.banner){ const ban=new THREE.Mesh(new THREE.PlaneGeometry(1.35,2.0),new THREE.MeshLambertMaterial({map:gateBannerTexture(opts.banner),side:THREE.DoubleSide})); ban.position.set(s*3.55,3.55,0.58); grp.add(ban); }
  }
  boxM(11.6,0.85,1.1,pilM,0,5.15,0,grp); // lintel
@@ -3604,6 +3868,7 @@ function buildGatheringCave(root){
  buildGateway(S,0,-45,0,'🌲 GATHERING CAVE',{banner:'#3a5230'});
  glowCrystal(S,-70,-28,0x7ec8ff); glowCrystal(S,-62,36,0xb79cff,0.8); glowCrystal(S,30,40,0x8affd1,0.7);
  mushroomPatch(S,-58,4); mushroomPatch(S,-28,-38); mushroomPatch(S,-70,14);
+ buildMotes(S,'gathering'); // Graphics pass: dust motes drifting in the cave light
 }
 function buildFishingCove(root){
  const S=root;
@@ -3682,6 +3947,9 @@ function buildFishingCove(root){
  buildLivingGrass45(S,'cove',{...COVE_EX45,count:1300,seed:4503,colA:0x2c5222,colB:0x6da347});
  buildFlowers45(S,'cove',{...COVE_EX45,count:80,seed:4503});
  buildBushes45(S,'cove',{...COVE_EX45,count:9,seed:4503});
+ buildCoveSheen(S); // Graphics pass (2026-12-01): animated water shimmer over the lake
+ buildMotes(S,'cove');
+ buildBirds(S,'cove',28,0,30,24,3,4613);
  buildHorizon45(S,0xdcead2,4503);
 }
 function buildMine(root){
@@ -3746,6 +4014,7 @@ function buildMine(root){
  const railM=new THREE.MeshLambertMaterial({map:woodTexture('#5d4020')});
  boxM(7,0.08,0.14,railM,-16,0.05,21.4,S); boxM(7,0.08,0.14,railM,-16,0.05,22.6,S);
  shadowify(cart);
+ buildEmbers(S); // Graphics pass (2026-12-01): embers rising off the smithy + torches
 }
 /* ---- Stage 4: Fight Caves scene ---- */
 // Lava pool spots in SERVER coords — shared by the scene and the minimap.
@@ -4745,6 +5014,7 @@ function buildTrainingGrounds(root){
  fenceRun(80,-45,80,45); // east
  gatePosts(S,0,45);
  buildGateway(S,0,45,0,'⚔️ BARROWS TRAINING GROUNDS',{banner:'#4a5548',color:'#b9d9a8'});
+ buildMotes(S,'training_grounds'); // Graphics pass (2026-12-01)
  pathStrip(S,0,44,0,8,3.4); // the entrance path
  buildTorch(S,-28,40); buildTorch(S,28,40);
  // entrance sign by the spawn
@@ -9209,6 +9479,7 @@ function animate(){
    f.light.intensity=0.75+0.3*Math.sin(now*0.021+f.phase*7)+0.12*Math.sin(now*0.047+f.phase*3);
    const fs=1+0.10*Math.sin(now*0.03+f.phase*5);
    f.flame.scale.set(fs,1+0.16*Math.sin(now*0.041+f.phase),fs);
+   if(f.flame2) f.flame2.scale.set(fs,1+0.20*Math.sin(now*0.045+f.phase*2),fs); // Graphics pass: the inner cone flickers too
  }
  // Crafting chain: the spinning wheel turns slowly, always ready.
  for(const r of spinWheelRotors) r.rotation.z-=dt*0.5;
@@ -9264,6 +9535,16 @@ function animate(){
    s.mesh.scale.set(rs,rs,rs);
    s.mesh.material.opacity=0.75*(1-t);
  }
+ // Stage 47: chimney smoke — soft puffs rise off every house
+ // chimney and drift east on the same wind that bends the
+ // grass, looping forever. Whole hidden areas are skipped via
+ // their group flag; the loop allocates nothing.
+ for(const s of chimneySmokes47){
+   if(s.gate&&!s.gate.visible) continue;
+   const p=((now*0.00011)+s.phase)%1;
+   s.mesh.position.set(s.x+p*2.6+Math.sin(now*0.0011+s.phase*8)*0.25,s.y0+p*3.8,s.z+p*0.6);
+   const sc=0.55+p*1.7; s.mesh.scale.set(sc,sc*0.75,sc);
+ }
  // Stage 44: Frostfall's snowfall — flakes fall and DRIFT on a
  // gusting wind: a slow swell plus a faster chop, so the drift
  // visibly strengthens and slackens. Only advanced while the
@@ -9279,6 +9560,54 @@ function animate(){
      pos[i*3]=x; pos[i*3+1]=y;
    }
    snowFall.pts.geometry.attributes.position.needsUpdate=true;
+ }
+ // Graphics pass (2026-12-01): ambient life, advanced ONLY while
+ // its area is on screen (the snowFall rule). Motes ride WIND45 on
+ // the shared gust curve; embers rise and reset at their anchors;
+ // gateway torch flames flicker (scale only — no lights); birds
+ // circle and flap; the cove sheen scrolls.
+ {
+   const gust46=windGust45(now/1000);
+   const mf=moteFields[curArea];
+   if(mf){
+     const pos=mf.pos;
+     for(let i=0;i<mf.count;i++){
+       let x=pos[i*3]+WIND45.x*mf.speed[i]*gust46*dt*1.6;
+       let z=pos[i*3+2]+WIND45.z*mf.speed[i]*gust46*dt*1.6;
+       if(x>80) x-=158; if(x<-80) x+=158; if(z>45) z-=88; if(z<-45) z+=88;
+       pos[i*3]=x; pos[i*3+2]=z; pos[i*3+1]=mf.baseY[i]+Math.sin(now*0.0007+mf.phase[i])*0.5;
+     }
+     mf.pts.geometry.attributes.position.needsUpdate=true;
+   }
+   if(curArea==='mine'&&emberField){
+     const pos=emberField.pos;
+     for(let i=0;i<emberField.count;i++){
+       let y=pos[i*3+1]+emberField.speed[i]*dt;
+       pos[i*3]+=Math.sin(now*0.002+emberField.phase[i])*0.35*dt;
+       if(y>7){ y=0.25; pos[i*3]=emberField.anchor[i*2]+(Math.random()-0.5)*2; pos[i*3+2]=emberField.anchor[i*2+1]+(Math.random()-0.5)*2; }
+       pos[i*3+1]=y;
+     }
+     emberField.pts.geometry.attributes.position.needsUpdate=true;
+     emberField.mat.opacity=0.65+0.3*Math.abs(Math.sin(now*0.006));
+   }
+   for(const f of torchFlames){
+     const fs=1+0.13*Math.sin(now*0.031+f.phase*5)+0.06*Math.sin(now*0.047+f.phase*3);
+     f.outer.scale.set(fs,1+0.18*Math.sin(now*0.043+f.phase*7),fs);
+     if(f.inner) f.inner.scale.set(fs,1+0.22*Math.sin(now*0.05+f.phase*9),fs);
+   }
+   for(const b of birdFlock){
+     if(b.area!==curArea) continue;
+     b.ang+=b.speed*dt;
+     const dir=b.speed>=0?1:-1;
+     b.grp.position.set(b.cx+Math.cos(b.ang)*b.r,b.h+Math.sin(now*0.0006+b.phase)*1.2,b.cz+Math.sin(b.ang)*b.r);
+     b.grp.rotation.y=Math.atan2(-Math.sin(b.ang)*dir,Math.cos(b.ang)*dir);
+     const flap=Math.sin(now*0.001*b.flap+b.phase)*0.65;
+     b.wingL.rotation.z=flap; b.wingR.rotation.z=-flap;
+   }
+   if(curArea==='cove'&&coveSheen){
+     coveSheen.tex.offset.x+=dt*0.016; coveSheen.tex.offset.y+=dt*0.006;
+     coveSheen.mat.opacity=0.11+0.05*Math.sin(now*0.0008);
+   }
  }
  // Stage 45: the living-world wind tick — ONE gust value (the
  // same curve Frostfall's snow swells on, at outdoor scale) feeds
