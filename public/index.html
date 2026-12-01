@@ -2236,7 +2236,7 @@ function plazaTileTexture(){
    g.fillStyle='rgba(0,0,0,0.10)'; g.beginPath(); g.ellipse(x+w*0.66,y+h*0.74,w*0.26,h*0.16,0.3,0,Math.PI*2); g.fill();
    g.strokeStyle='rgba(255,246,220,0.10)'; g.lineWidth=2; g.strokeRect(x+2,y+2,w-4,h-4);
  }
- const t=new THREE.CanvasTexture(c); t.wrapS=t.wrapT=THREE.RepeatWrapping; t.repeat.set(10,7); return t;
+ const t=new THREE.CanvasTexture(c); t.wrapS=t.wrapT=THREE.RepeatWrapping; t.repeat.set(6.67,4.67); return t; // Scale-up (2026-12-01): slabs ~1.5x bigger, ~6.3 units each (was repeat 10,7 = ~4.2 units)
 }
 /* Graphics pass (2026-12-01): brick courses for wall/house dressing. */
 function brickTexture(rx,ry){
@@ -2968,7 +2968,7 @@ function buildMotes(root,area){
  const rnd=rng45(4610+area.length*7+count);
  for(let i=0;i<count;i++){ pos[i*3]=-78+rnd()*156; baseY[i]=0.6+rnd()*6.5; pos[i*3+1]=baseY[i]; pos[i*3+2]=-43+rnd()*86; speed[i]=0.5+rnd()*0.9; phase[i]=rnd()*Math.PI*2; }
  const geo=new THREE.BufferGeometry(); geo.setAttribute('position',new THREE.BufferAttribute(pos,3));
- const pts=new THREE.Points(geo,new THREE.PointsMaterial({color:0xffe9a8,size:0.55,transparent:true,opacity:0.7,depthWrite:false}));
+ const pts=new THREE.Points(geo,new THREE.PointsMaterial({color:0xffe9a8,size:0.95,transparent:true,opacity:0.7,depthWrite:false})); // Scale-up (2026-12-01): size 0.55 -> 0.95
  pts.frustumCulled=false; root.add(pts);
  moteFields[area]={pts,pos,baseY,speed,phase,count};
 }
@@ -2986,7 +2986,7 @@ function buildEmbers(root){
    speed[i]=0.8+rnd()*1.3; phase[i]=rnd()*Math.PI*2;
  }
  const geo=new THREE.BufferGeometry(); geo.setAttribute('position',new THREE.BufferAttribute(pos,3));
- const mat=new THREE.PointsMaterial({color:0xff8a3c,size:0.5,transparent:true,opacity:0.9,depthWrite:false});
+ const mat=new THREE.PointsMaterial({color:0xff8a3c,size:0.8,transparent:true,opacity:0.9,depthWrite:false}); // Scale-up (2026-12-01): size 0.5 -> 0.8 (x1.6)
  const pts=new THREE.Points(geo,mat); pts.frustumCulled=false; root.add(pts);
  emberField={pts,pos,speed,phase,anchor,count:COUNT,mat};
 }
@@ -2997,7 +2997,7 @@ function buildBirds(root,area,cx,cz,r,h,count,seed){
    birdWingGeoR46=new THREE.PlaneGeometry(1.8,0.55); birdWingGeoR46.translate(-0.9,0,0); }
  const rnd=rng45(seed);
  for(let i=0;i<count;i++){
-   const grp=new THREE.Group();
+   const grp=new THREE.Group(); grp.scale.setScalar(1.6); // Scale-up (2026-12-01): whole bird x1.6 (body + wings together)
    const body=new THREE.Mesh(new THREE.BoxGeometry(0.34,0.26,1.05),birdMat46); grp.add(body);
    const tail=new THREE.Mesh(new THREE.PlaneGeometry(0.55,0.4),birdMat46); tail.rotation.x=-Math.PI/2; tail.position.set(0,0.02,-0.68); grp.add(tail);
    const wingL=new THREE.Group(); wingL.position.set(0.15,0.10,0); grp.add(wingL);
@@ -3185,8 +3185,8 @@ function buildPlaza(root){
    const bowl=new THREE.Mesh(new THREE.CylinderGeometry(0.55,0.3,0.5,10),new THREE.MeshLambertMaterial({color:0x55504a}));
    bowl.position.set(sx,1.25,2.3); stage.add(bowl);
    box(0.16,1.0,0.16,0x3a3a41,sx,0.5,2.3,stage); // stand
-   const flame=new THREE.Mesh(new THREE.ConeGeometry(0.42,1.1,7),new THREE.MeshBasicMaterial({color:0xff7b24})); flame.position.set(sx,1.95,2.3); stage.add(flame);
-   const flame2=new THREE.Mesh(new THREE.ConeGeometry(0.22,0.7,7),new THREE.MeshBasicMaterial({color:0xffd75e})); flame2.position.set(sx,1.9,2.3); stage.add(flame2);
+   const flame=new THREE.Mesh(new THREE.ConeGeometry(0.59,1.54,7),new THREE.MeshBasicMaterial({color:0xff7b24})); flame.position.set(sx,2.17,2.3); stage.add(flame); // Scale-up (2026-12-01): cone x1.4 (was 0.42,1.1), centre lifted so the base stays in the bowl
+   const flame2=new THREE.Mesh(new THREE.ConeGeometry(0.31,0.98,7),new THREE.MeshBasicMaterial({color:0xffd75e})); flame2.position.set(sx,2.04,2.3); stage.add(flame2); // Scale-up (2026-12-01): cone x1.4 (was 0.22,0.7)
    const pl=new THREE.PointLight(0xff9a3c,0.85,20); pl.position.set(sx,2.3,2.3); stage.add(pl);
    flickerLights.push({light:pl,flame,flame2,phase:Math.random()*10});
  }
@@ -3291,7 +3291,7 @@ function buildPlaza(root){
    }
  }
  buildMotes(scene,'plaza');
- buildBirds(scene,'plaza',0,-6,34,26,4,4612);
+ buildBirds(scene,'plaza',0,-6,34,21,4,4612); // Scale-up (2026-12-01): circling height 26 -> 21 (birds fly ~21-25)
  // OSRS-basis (Derek, 2026-11-22): a CROWD behind the dais fence,
  // watching the tournament dais like the crowd in his duel video
  // — rows along the back and both sides, two clusters flanking
@@ -3316,8 +3316,8 @@ function buildPlaza(root){
    const bx=sx2w(NALLY_SIGN_POS.x)+3.3, bz=sy2w(NALLY_SIGN_POS.y)+1.5;
    const bowl=new THREE.Mesh(new THREE.CylinderGeometry(0.55,0.3,0.5,10),new THREE.MeshLambertMaterial({color:0x55504a})); bowl.position.set(bx,1.25,bz); scene.add(bowl);
    box(0.16,1.0,0.16,0x3a3a41,bx,0.5,bz,scene);
-   const flame=new THREE.Mesh(new THREE.ConeGeometry(0.42,1.1,7),new THREE.MeshBasicMaterial({color:0xff7b24})); flame.position.set(bx,1.95,bz); scene.add(flame);
-   const flame2=new THREE.Mesh(new THREE.ConeGeometry(0.22,0.7,7),new THREE.MeshBasicMaterial({color:0xffd75e})); flame2.position.set(bx,1.9,bz); scene.add(flame2);
+   const flame=new THREE.Mesh(new THREE.ConeGeometry(0.59,1.54,7),new THREE.MeshBasicMaterial({color:0xff7b24})); flame.position.set(bx,2.17,bz); scene.add(flame); // Scale-up (2026-12-01): cone x1.4 (was 0.42,1.1), centre lifted so the base stays in the bowl
+   const flame2=new THREE.Mesh(new THREE.ConeGeometry(0.31,0.98,7),new THREE.MeshBasicMaterial({color:0xffd75e})); flame2.position.set(bx,2.04,bz); scene.add(flame2); // Scale-up (2026-12-01): cone x1.4 (was 0.22,0.7)
    const pl=new THREE.PointLight(0xff9a3c,0.85,20); pl.position.set(bx,2.3,bz); scene.add(pl);
    flickerLights.push({light:pl,flame,flame2,phase:Math.random()*10});
    shadowify(bowl);
@@ -3718,8 +3718,8 @@ function buildGateway(root,x,z,rotY,title,opts){
  for(const s of [-1,1]){
    boxM(0.95,4.9,0.95,pilM,s*5.0,2.45,0,grp);
    boxM(1.3,0.5,1.3,pilM,s*5.0,5.05,0,grp); // cap stone
-   const fl=new THREE.Mesh(new THREE.ConeGeometry(0.26,0.65,6),new THREE.MeshBasicMaterial({color:0xff7b24})); fl.position.set(s*5.0,5.62,0); grp.add(fl);
-   const fl2=new THREE.Mesh(new THREE.ConeGeometry(0.13,0.40,6),new THREE.MeshBasicMaterial({color:0xffd75e})); fl2.position.set(s*5.0,5.58,0); grp.add(fl2);
+   const fl=new THREE.Mesh(new THREE.ConeGeometry(0.36,0.91,6),new THREE.MeshBasicMaterial({color:0xff7b24})); fl.position.set(s*5.0,5.75,0); grp.add(fl); // Scale-up (2026-12-01): cone x1.4 (was 0.26,0.65), centre lifted so the base stays on the cap
+   const fl2=new THREE.Mesh(new THREE.ConeGeometry(0.18,0.56,6),new THREE.MeshBasicMaterial({color:0xffd75e})); fl2.position.set(s*5.0,5.66,0); grp.add(fl2); // Scale-up (2026-12-01): cone x1.4 (was 0.13,0.40)
    torchFlames.push({outer:fl,inner:fl2,phase:Math.random()*10}); // Graphics pass: gateway torches flicker in animate() (no light added)
    if(opts.banner){ const ban=new THREE.Mesh(new THREE.PlaneGeometry(1.35,2.0),new THREE.MeshLambertMaterial({map:gateBannerTexture(opts.banner),side:THREE.DoubleSide})); ban.position.set(s*3.55,3.55,0.58); grp.add(ban); }
  }
@@ -3949,7 +3949,7 @@ function buildFishingCove(root){
  buildBushes45(S,'cove',{...COVE_EX45,count:9,seed:4503});
  buildCoveSheen(S); // Graphics pass (2026-12-01): animated water shimmer over the lake
  buildMotes(S,'cove');
- buildBirds(S,'cove',28,0,30,24,3,4613);
+ buildBirds(S,'cove',28,0,30,20,3,4613); // Scale-up (2026-12-01): circling height 24 -> 20 (birds fly ~20-24)
  buildHorizon45(S,0xdcead2,4503);
 }
 function buildMine(root){
@@ -9606,7 +9606,7 @@ function animate(){
    }
    if(curArea==='cove'&&coveSheen){
      coveSheen.tex.offset.x+=dt*0.016; coveSheen.tex.offset.y+=dt*0.006;
-     coveSheen.mat.opacity=0.11+0.05*Math.sin(now*0.0008);
+     coveSheen.mat.opacity=0.16+0.05*Math.sin(now*0.0008); // Scale-up (2026-12-01): swell peak 0.16 -> 0.21
    }
  }
  // Stage 45: the living-world wind tick — ONE gust value (the
