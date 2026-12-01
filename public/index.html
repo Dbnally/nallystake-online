@@ -63,7 +63,7 @@
     toggle hides the chips + field buttons + tab grid (the
     persisted nallystake_rail_open choice); an open panel box
     stays open. */
- #paneldock{position:fixed;right:0;left:auto;margin:0;top:calc(190px + env(safe-area-inset-top,0px));bottom:calc(100px + env(safe-area-inset-bottom,0px));z-index:40;width:min(250px,72vw);display:flex;flex-direction:column;gap:6px;pointer-events:none}
+ #paneldock{position:fixed;right:0;left:auto;margin:0;top:calc(190px + env(safe-area-inset-top,0px));bottom:calc(100px + env(safe-area-inset-bottom,0px));z-index:40;width:min(228px,66vw);display:flex;flex-direction:column;gap:6px;pointer-events:none}
  #dockhead{display:flex;flex-direction:column;gap:6px;align-items:center;pointer-events:none;flex:none;position:fixed;top:calc(44px + env(safe-area-inset-top,0px));right:142px;z-index:46}
  #railchips{display:flex;gap:6px;align-items:center;pointer-events:none;flex:none}
  #railchips>*{pointer-events:auto}
@@ -2997,7 +2997,7 @@ function buildBirds(root,area,cx,cz,r,h,count,seed){
    birdWingGeoR46=new THREE.PlaneGeometry(1.8,0.55); birdWingGeoR46.translate(-0.9,0,0); }
  const rnd=rng45(seed);
  for(let i=0;i<count;i++){
-   const grp=new THREE.Group(); grp.scale.setScalar(1.6); // Scale-up (2026-12-01): whole bird x1.6 (body + wings together)
+   const grp=new THREE.Group(); grp.scale.setScalar(2.4); // Bird visibility fix (2026-12-01): x1.6 -> x2.4 — at x1.6 the flock read as empty sky in the normal play view (live check)
    const body=new THREE.Mesh(new THREE.BoxGeometry(0.34,0.26,1.05),birdMat46); grp.add(body);
    const tail=new THREE.Mesh(new THREE.PlaneGeometry(0.55,0.4),birdMat46); tail.rotation.x=-Math.PI/2; tail.position.set(0,0.02,-0.68); grp.add(tail);
    const wingL=new THREE.Group(); wingL.position.set(0.15,0.10,0); grp.add(wingL);
@@ -3291,7 +3291,7 @@ function buildPlaza(root){
    }
  }
  buildMotes(scene,'plaza');
- buildBirds(scene,'plaza',0,-6,34,21,4,4612); // Scale-up (2026-12-01): circling height 26 -> 21 (birds fly ~21-25)
+ buildBirds(scene,'plaza',0,-6,34,15,4,4612); // Bird visibility fix (2026-12-01): height 21 -> 15 (birds fly ~15-19, through the upper frame); centre (0,-6) r34 already crosses the plaza centre
  // OSRS-basis (Derek, 2026-11-22): a CROWD behind the dais fence,
  // watching the tournament dais like the crowd in his duel video
  // — rows along the back and both sides, two clusters flanking
@@ -3949,7 +3949,7 @@ function buildFishingCove(root){
  buildBushes45(S,'cove',{...COVE_EX45,count:9,seed:4503});
  buildCoveSheen(S); // Graphics pass (2026-12-01): animated water shimmer over the lake
  buildMotes(S,'cove');
- buildBirds(S,'cove',28,0,30,20,3,4613); // Scale-up (2026-12-01): circling height 24 -> 20 (birds fly ~20-24)
+ buildBirds(S,'cove',28,0,30,14,3,4613); // Bird visibility fix (2026-12-01): height 20 -> 14 (birds fly ~14-18); centre (28,0) r30 covers the fishing shore and piers
  buildHorizon45(S,0xdcead2,4503);
 }
 function buildMine(root){
@@ -8544,6 +8544,13 @@ addEventListener('keyup',e=>{ keys[e.key.toLowerCase()]=0; });
 })();
 function handleTap(cx,cy){
  if(grabMode) return; // Stage 23: Grab is modal — world taps do nothing while arranging
+ // UI simplification (2026-12-01, Derek: "not hide so much of the
+ // game"): a tap on the world while a dock panel is open closes
+ // the panel as part of that same tap — the tap itself still
+ // walks/interacts exactly as before, so one tap both dismisses
+ // the sheet and plays. A modal owns the screen (nothing closes),
+ // and fights keep their own clear-screen rules untouched.
+ if(dockPanel&&!duel&&!npcFight&&!fcRun&&!wildFight&&!modDuel&&!document.querySelector('.modal.open')) closeDock();
  lastManualTapAt=Date.now(); // Stage 8: a fresh manual tap beats fight closing auto-walk for ~600ms
  stopGather(); // tapping anywhere interrupts auto-gather (a node tap below may restart it)
  const mouse=new THREE.Vector2((cx/innerWidth)*2-1,-(cy/innerHeight)*2+1);
