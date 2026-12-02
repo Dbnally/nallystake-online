@@ -8000,6 +8000,9 @@ function cleanupDisconnect(key) {
   if (!user) return;
   const profile = user.profile;
   const me = online.get(key);
+  // Castle courtyard (2026-12-01): bank this session's time in the
+  // world on the profile — Hans's speech reads it back.
+  if (me && me.loginAt) { profile.playMs = (profile.playMs || 0) + Math.max(0, Date.now() - me.loginAt); me.loginAt = Date.now(); }
   if (me) rememberSpot(key, me); // Stage 31: capture the spot BEFORE any settlement moves the player
   if (me) persistLastSpot(key, me); // "Log in where you left off": the same capture, persisted on the profile
   // Stage 30: disconnecting (or being replaced by a fresher
@@ -8140,7 +8143,7 @@ wss.on('connection', (ws, req) => {
   // Without either spot, everyone logs into the plaza (the session
   // area itself is never saved — only the recorded spot is).
   // Stage 13: the login scatter is the old 100..600 x 100..350 box x2.
-  online.set(key, { ws, profile, x: restore ? Math.max(0, Math.min(WORLD_W, restore.x)) : 200 + Math.random() * 1000, y: restore ? Math.max(0, Math.min(WORLD_H, restore.y)) : 200 + Math.random() * 500, area: restore ? restore.area : 'plaza', duelId: null, modDuelId: null, npcFightId: null, fcRunId: null, lastActionAt: 0, smithing: null, lastSmithHitAt: 0, lastReheatAt: 0, barrowsFightId: null, barrowsPuzzle: null, barrowsPuzzleShown: false, barrowsCrypt: restore ? restore.barrowsCrypt : null, barrowsHp: restore ? restore.barrowsHp : null, barrowsDoorRolled: restore ? restore.barrowsDoorRolled : false, accDrain: restore ? restore.accDrain : 0, strDrain: restore ? restore.strDrain : 0, runDrainedUntil: restore ? restore.runDrainedUntil : 0, actSkill: null, actAt: 0, castReadyAt: 0, frozenUntil: 0, wildPairs: null, wildTarget: null, skulled: false, teleblockUntil: 0, wildHp: null, wildMaxHp: 0 }); // Stage 30: wild* = Wilderness session state (skull, teleblock, wild HP pool) — session-only, never saved // Stage 24: castReadyAt = placed-button cast cooldown; frozenUntil = Freeze root expiry. Stage 28: barrowsCrypt = which brother's crypt the player is in; barrowsHp = the tunnel HP pool; accDrain/strDrain/runDrainedUntil = the app's brother drains
+  online.set(key, { ws, profile, loginAt: Date.now(), x: restore ? Math.max(0, Math.min(WORLD_W, restore.x)) : 200 + Math.random() * 1000, y: restore ? Math.max(0, Math.min(WORLD_H, restore.y)) : 200 + Math.random() * 500, area: restore ? restore.area : 'plaza', duelId: null, modDuelId: null, npcFightId: null, fcRunId: null, lastActionAt: 0, smithing: null, lastSmithHitAt: 0, lastReheatAt: 0, barrowsFightId: null, barrowsPuzzle: null, barrowsPuzzleShown: false, barrowsCrypt: restore ? restore.barrowsCrypt : null, barrowsHp: restore ? restore.barrowsHp : null, barrowsDoorRolled: restore ? restore.barrowsDoorRolled : false, accDrain: restore ? restore.accDrain : 0, strDrain: restore ? restore.strDrain : 0, runDrainedUntil: restore ? restore.runDrainedUntil : 0, actSkill: null, actAt: 0, castReadyAt: 0, frozenUntil: 0, wildPairs: null, wildTarget: null, skulled: false, teleblockUntil: 0, wildHp: null, wildMaxHp: 0 }); // Stage 30: wild* = Wilderness session state (skull, teleblock, wild HP pool) — session-only, never saved // Stage 24: castReadyAt = placed-button cast cooldown; frozenUntil = Freeze root expiry. Stage 28: barrowsCrypt = which brother's crypt the player is in; barrowsHp = the tunnel HP pool; accDrain/strDrain/runDrainedUntil = the app's brother drains
   const sess = online.get(key);
   // Beginner Castle offer (2026-11-24): the welcome carries ONE
   // extra flag — should this login be offered the castle start?
@@ -8330,6 +8333,24 @@ wss.on('connection', (ws, req) => {
         } else {
           send(ws, { type: 'guide_answer', who: String(m.who || ''), name: '', text: 'Step a little closer and ask again.' });
         }
+      }
+    }
+    // Castle courtyard (2026-12-01): Hans's speech — the Lumbridge
+    // line from Derek's own screenshots, computed from the asker's
+    // REAL account: days since profile.createdAt, and time in the
+    // world = banked playMs + this session so far.
+    if (m.type === 'hans_talk') {
+      if (me.area === 'plaza' && Math.hypot(880 - me.x, 520 - me.y) <= 380) {
+        const arrived = new Date(profile.createdAt || Date.now()).getTime();
+        const daysAgo = Math.max(0, Math.floor((Date.now() - arrived) / 86400000));
+        const playMs = (profile.playMs || 0) + (me.loginAt ? Math.max(0, Date.now() - me.loginAt) : 0);
+        const mins = Math.floor(playMs / 60000);
+        const pd = Math.floor(mins / 1440), ph = Math.floor((mins % 1440) / 60), pm = mins % 60;
+        const lv = levelsOf(profile);
+        const totalLevel = SKILLS.reduce((t, s) => t + lv[s], 0);
+        send(ws, { type: 'hans_answer', ok: true, daysAgo, played: { d: pd, h: ph, m: pm }, totalLevel });
+      } else {
+        send(ws, { type: 'hans_answer', ok: false, text: 'Hans is in the castle courtyard, by the spawn. Step closer and talk to him there.' });
       }
     }
     // ----- Jump relay (Stage 6): cosmetic only — tell everyone else in
@@ -14910,6 +14931,7 @@ const GUIDE_KEEPERS = [
   { id: 'fern', name: 'Ranger Fern', area: 'range', x: 500, y: 630, domains: ['ranged', 'fletching'], frame: 'Fern nocks an arrow, then lowers it.' },
   { id: 'alden', name: 'Wizard Alden', area: 'magic', x: 920, y: 360, domains: ['magic', 'runecrafting'], frame: 'Alden looks up from a rune floating over his palm.' },
   { id: 'frost', name: 'Warden Frost', area: 'winter', x: 880, y: 660, domains: ['woodcutting', 'mining'], frame: 'Frost stamps the snow off his boots.' },
+  { id: 'hans', name: 'Hans', area: 'plaza', x: 880, y: 520, domains: ['welcome'], frame: 'Hans smiles like he has been expecting you.' }, // Castle courtyard (2026-12-01): Derek's Hans — the Lumbridge courtyard guide; hans_talk below gives his time-in-world speech
   { id: 'bramble', name: 'Farmer Bramble', area: 'plaza', x: 620, y: 722, domains: ['farm', 'crafting'], frame: 'Bramble wipes his hands on his apron.' },
   { id: 'wrenna', name: 'Farmer Wrenna', area: 'plaza', x: 660, y: 748, domains: ['farm', 'crafting'], frame: 'Wrenna straightens up from the rows.' },
   { id: 'duelmaster', name: 'Duel Master', area: 'plaza', x: 1030, y: 506, domains: ['duelling'], frame: 'The Duel Master folds his arms.' },
