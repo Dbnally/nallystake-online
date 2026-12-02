@@ -98,6 +98,42 @@
  .rbtn .tic{font-size:19px;line-height:1}
  .rbtn .tlbl{font-size:9px;font-weight:700;line-height:1;color:#d8c9a3;white-space:nowrap}
  .rbtn.on{border-color:#c9a227;background:#3a2c1c}
+ /* RS interface pass (2026-12-01, Derek's own RuneScape screenshots):
+    a slim icon RAIL down the right edge, always visible like the
+    screenshot's right column — one icon per panel, the open panel's
+    icon lit gold. The dock itself stays pinned at right:0 exactly
+    as Derek approved; its visible boxes (tab grid, panel box,
+    chips, field buttons) inset by the rail width so a panel docks
+    LEFT of the rail, under the minimap, just like SKILLS / WORN
+    EQUIPMENT sit in his screenshots. Tapping a rail icon opens its
+    panel (togglePanel — tap again closes), and the existing
+    tap-the-world-to-close closes it too. The Menu tile grid is
+    untouched and still carries every panel. */
+ #rsrail{position:fixed;right:2px;top:calc(190px + env(safe-area-inset-top,0px));bottom:calc(100px + env(safe-area-inset-bottom,0px));width:44px;z-index:42;display:flex;flex-direction:column;gap:5px;align-items:center;overflow-y:auto;overflow-x:hidden;scrollbar-width:none}
+ #rsrail::-webkit-scrollbar{display:none}
+ .railbtn{width:42px;height:42px;min-height:42px;flex:none;border-radius:9px;background:rgba(23,19,16,var(--uia));border:2px solid #7a6748;color:#e8d9b0;font-size:19px;line-height:1;cursor:pointer;display:flex;align-items:center;justify-content:center;padding:0;box-sizing:border-box}
+ .railbtn.on{border-color:#ffd75e;background:#3a2c1c;box-shadow:0 0 9px #c9a22788}
+ #docktabs,#dockpanel,#fieldbtns{margin-right:48px}
+ #paneldock #dockpanel{width:calc(100% - 48px)} /* width:100% + margin would overflow under the rail — the box itself narrows (two-ID specificity: the base #dockpanel rule sits later in the sheet) */
+ #railchips{margin-right:48px}
+ /* Skills panel, screenshot style: dark 3-column tile grid —
+    icon, big level, name + XP small — with one totals row along
+    the bottom (total level / combat / total XP, all real). */
+ .skillgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:5px}
+ .skilltile{background:#221a13;border:1px solid #4a3a28;border-radius:8px;padding:5px 4px 4px;display:flex;flex-direction:column;align-items:center;text-align:center;min-height:62px;box-sizing:border-box;min-width:0;overflow:hidden}
+ .skilltile .ic{font-size:19px;line-height:1.1}
+ .skilltile .lvl{font-weight:900;color:#e3c766;font-size:16px;line-height:1.15}
+ .skilltile .nm{font-size:9.5px;font-weight:700;color:#d8c9a3;line-height:1.1}
+ .skilltile .xp{font-size:8.5px;color:#b8a888;line-height:1.1}
+ .skilltotals{display:flex;gap:5px;margin-top:6px}
+ .skilltotals .stot{flex:1;background:#221a13;border:1px solid #c9a227;border-radius:8px;padding:5px 2px;text-align:center;font-size:9.5px;font-weight:700;color:#b8a888;line-height:1.2}
+ .skilltotals .stot b{display:block;color:#e3c766;font-size:14px}
+ /* Worn Equipment, screenshot style: the slots laid out around a
+    centre — head top, cape/amulet/ring across, weapon left, body
+    centre, shield right, hands/legs/feet along the bottom. Same
+    .cell slot squares as the backpack (Derek 2026-11-23). */
+ #worngrid{grid-template-columns:repeat(3,1fr)}
+ #worngrid .cell{min-height:56px}
  /* Navigation pass: the master toggle carries a "Menu" word span
     beside its glyph span (applyRailVisibility swaps only the glyph
     🎛️/✕ and the label span survives in the DOM). Side-panel
@@ -811,6 +847,24 @@
  <div id="dockpanel"><h3><span id="docktitle">Panel</span><button class="x" id="dockback" title="Back to the menu">‹ Menu</button><button class="x" id="dockx">✕</button></h3><div id="dockbody"></div></div>
 </div>
 <div id="placedtabs"></div>
+
+<!-- RS interface pass (2026-12-01): the slim right-edge icon rail from
+     Derek's RuneScape screenshots — always visible, one icon per
+     panel, the open panel's icon lit. Same togglePanel mechanism as
+     the Menu tiles: tap to open, tap again (or tap the world) to
+     close. Panels dock left of the rail, under the minimap. -->
+<div id="rsrail">
+ <button class="railbtn" data-panel="backpack" title="Backpack">🎒</button>
+ <button class="railbtn" data-panel="worn" title="Worn Equipment">⛑️</button>
+ <button class="railbtn" data-panel="skills" title="Skills">📊</button>
+ <button class="railbtn" data-panel="prayers" title="Prayers">🙏</button>
+ <button class="railbtn" data-panel="spellbook" title="Spellbook">📖</button>
+ <button class="railbtn" data-panel="bank" title="Bank">🏦</button>
+ <button class="railbtn" data-panel="players" title="Players">👥</button>
+ <button class="railbtn" data-panel="friends" title="Friends">💚</button>
+ <button class="railbtn" data-panel="teleport" title="Teleport">🌀</button>
+ <button class="railbtn" data-panel="settings" title="Settings">⚙️</button>
+</div>
 
 <div id="joy"><div id="knob"></div></div>
 
@@ -9978,16 +10032,19 @@ initThree();
 
 /* ================= dock panels (Interface Overhaul) ================= */
 let dockPanel=null, shopTab='Potion', shopMode='buy', bankQty='1', selStack=null, selIdx=-1, packSorted=false; // Stage 29: selIdx = the backpack slot selStack was tapped in (exact-spot equip swaps)
-const PANEL_TITLES={backpack:'🎒 Backpack',worn:'🗡️ Worn Items',shop:'🏪 Shops',bank:'🏦 Bank of Gielinor',exchange:'💱 Gold Exchange',prayers:'🙏 Prayers',spellbook:'📖 Spellbook',players:'👥 Players online',friends:'💚 Friends',admin:'👑 Admin',tools:'🛠️ Admin Tools',skills:'📊 Skills',goals:'📋 Goals & Log',smithy:'🔥 Emberfall Smithy',teleport:'🌀 Teleport',settings:'🎛️ Settings',help:'❓ Help',story:'📖 The Shattered Crown'};
+const PANEL_TITLES={backpack:'🎒 Backpack',worn:'⛑️ WORN EQUIPMENT',shop:'🏪 Shops',bank:'🏦 Bank of Gielinor',exchange:'💱 Gold Exchange',prayers:'🙏 Prayers',spellbook:'📖 Spellbook',players:'👥 Players online',friends:'💚 Friends',admin:'👑 Admin',tools:'🛠️ Admin Tools',skills:'📊 SKILLS',goals:'📋 Goals & Log',smithy:'🔥 Emberfall Smithy',teleport:'🌀 Teleport',settings:'🎛️ Settings',help:'❓ Help',story:'📖 The Shattered Crown'};
 function togglePanel(name){ dockPanel===(name)? closeDock() : openPanel(name); }
 function openPanel(name){ dockPanel=name; selStack=null; selIdx=-1; if(name!=='shop') shopNotice=''; if(name==='backpack') packSorted=false; $('dockpanel').classList.add('open'); $('paneldock').classList.add('panelopen'); renderDock();
  document.querySelectorAll('.rbtn').forEach(b=>b.classList.toggle('on',b.dataset.panel===name));
+ document.querySelectorAll('.railbtn').forEach(b=>b.classList.toggle('on',b.dataset.panel===name)); // RS rail: the open panel's rail icon lights gold
  if(name==='admin') refreshAdminLists();
  if(name==='players'&&boardRows===null) fetchBoards(); // Stage 20: boards load on open
  if(name==='tools'&&isAdminOrOwner()) send({type:'ref_lists'}); }
 function closeDock(){ dockPanel=null; $('dockpanel').classList.remove('open'); $('paneldock').classList.remove('panelopen');
- document.querySelectorAll('.rbtn').forEach(b=>b.classList.remove('on')); }
+ document.querySelectorAll('.rbtn').forEach(b=>b.classList.remove('on'));
+ document.querySelectorAll('.railbtn').forEach(b=>b.classList.remove('on')); }
 document.querySelectorAll('.rbtn').forEach(b=>b.onclick=()=>{ if(b._suppressClickUntil&&Date.now()<b._suppressClickUntil) return; togglePanel(b.dataset.panel); });
+document.querySelectorAll('.railbtn').forEach(b=>b.onclick=()=>togglePanel(b.dataset.panel)); // RS rail: tap opens, tap again closes (tap-the-world also closes, as before)
 $('dockx').onclick=closeDock;
 /* Navigation pass: "‹ Tabs" in every panel header — one tap from
    any open panel back to the tab grid. If the panel was opened
@@ -10220,11 +10277,17 @@ function pWorn(){
  // captioned with its slot name; the panel leads with the player's
  // items — worn grid first, then a tap-to-wear/use backpack grid.
  // Tap-to-unequip is unchanged (Stage 29: one tap takes it off).
+ // RS interface pass (2026-12-01): slots around a centre, like
+ // Derek's WORN EQUIPMENT screenshot — head top-centre, cape /
+ // amulet / ring across, weapon left, body centre, shield right,
+ // hands / legs / feet along the bottom. Same .cell squares, same
+ // one-tap unequip; only the placement changes.
+ const WORN_POS={head:'grid-row:1;grid-column:2',cape:'grid-row:2;grid-column:1',amulet:'grid-row:2;grid-column:2',ring:'grid-row:2;grid-column:3',weapon:'grid-row:3;grid-column:1',body:'grid-row:3;grid-column:2',shield:'grid-row:3;grid-column:3',hands:'grid-row:4;grid-column:1',legs:'grid-row:4;grid-column:2',feet:'grid-row:4;grid-column:3'};
  let h=`<div class="wornpanel"><div class="grid" id="worngrid">`;
  for(const [slot,label,emptyIcon] of SLOT_DEFS){
    const it=me.worn[slot];
-   h+= it? `<div class="cell worn" data-slot="${slot}" onclick="send({type:'unequip',slot:'${slot}'})" style="cursor:pointer" title="Tap to take off"><span class="cap">${label}</span><span class="ic">${itemIconHTML(it,24)}</span><span class="nm">${esc(nameOf(it))}</span></div>`
-        : `<div class="cell empty worn" data-slot="${slot}"><span class="cap">${label}</span><span class="ic">${emptyIcon}</span><span class="nm">Empty</span></div>`;
+   h+= it? `<div class="cell worn" data-slot="${slot}" onclick="send({type:'unequip',slot:'${slot}'})" style="cursor:pointer;${WORN_POS[slot]||''}" title="Tap to take off"><span class="cap">${label}</span><span class="ic">${itemIconHTML(it,24)}</span><span class="nm">${esc(nameOf(it))}</span></div>`
+        : `<div class="cell empty worn" data-slot="${slot}" style="${WORN_POS[slot]||''}"><span class="cap">${label}</span><span class="ic">${emptyIcon}</span><span class="nm">Empty</span></div>`;
  }
  h+=`</div>`;
  h+=`<p class="note" style="margin-top:6px">Tap a worn piece to take it off — it moves to an empty backpack slot. Worn gear boosts your duels: weapons raise accuracy / max hit, armour cuts damage taken (full set +5% extra, capped at 45%). The cape slot holds your Fight Caves fire cape 🔥.</p>`;
@@ -10757,13 +10820,18 @@ function pTools(){
 }
 /* ---- Skills ---- */
 function pSkills(){
+ // RS interface pass (2026-12-01): Derek's screenshot layout — a
+ // 3-column grid of skill tiles (icon + level, name + XP small)
+ // with the totals row along the bottom, all from me.levels /
+ // me.xp / me.totalLevel / me.combatLevel — no fake numbers.
  const xp=me.xp||{}, lv=me.levels||{};
- let h='';
+ let h='<div class="skillgrid">';
  for(const [id,ic,nm] of SKILL_DEFS){
-   h+=`<div class="skillrow"><span class="ic">${ic}</span><span class="grow">${nm}<br><span class="xp">${(xp[id]||0).toLocaleString()} XP</span></span><span class="lvl">${lv[id]||1}</span></div>`;
+   h+=`<div class="skilltile"><span class="ic">${ic}</span><span class="lvl">${lv[id]||1}</span><span class="nm">${nm}</span><span class="xp">${(xp[id]||0).toLocaleString()} XP</span></div>`;
  }
- h+=`<div class="setrow" style="margin-top:8px"><span class="grow"><b>Total Level</b></span><b style="color:#e3c766">${me.totalLevel||0}</b></div>`;
- h+=`<div class="setrow"><span class="grow"><b>Combat Level</b></span><b style="color:#e3c766">${Math.floor(me.combatLevel||3)}</b></div>`;
+ h+='</div>';
+ const totalXp=SKILL_DEFS.reduce((t,[s])=>t+(xp[s]||0),0);
+ h+=`<div class="skilltotals"><div class="stot">📊 Total<b>${me.totalLevel||0}</b></div><div class="stot">⚔️ Combat<b>${Math.floor(me.combatLevel||3)}</b></div><div class="stot">✨ Total XP<b>${totalXp.toLocaleString()}</b></div></div>`;
  h+=`<p class="note">Combat XP lands as you fight — watch for the blue drops by the orbs.</p>`;
  return h;
 }
