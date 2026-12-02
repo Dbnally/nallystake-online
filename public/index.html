@@ -1830,6 +1830,7 @@ function onMsg(m){
  if(m.type==='cert_request'){ openCertRequest(m); }
  if(m.type==='whisper'){ if(m.to) logLine(`💬 you → ${m.to}: ${m.text}`); else { logLine(`💬 ${m.from} → you: ${m.text}`); bumpUnread(); } }
  if(m.type==='guide_answer'){ showGuideAnswer(m); }
+ if(m.type==='hans_answer'){ showHansAnswer(m); }
  if(m.type==='examine'){ openExamine(m); }
  if(m.type==='party_invite'){ openPartyInvite(m); }
  if(m.type==='party'){ myParty=m.members||[]; if(dockPanel==='players') renderDock(); }
@@ -2381,6 +2382,21 @@ function bannerTexture(){
  for(let i=0;i<8;i++) x.fillRect(14+i*30,352,16,22); // gold fringe
  const t=new THREE.CanvasTexture(cv); t.colorSpace=THREE.SRGBColorSpace; return t;
 }
+/* Castle courtyard (2026-12-01): the BLUE banner from Derek's
+   Lumbridge screenshots — deep-blue field, white chevron, thin
+   gold border. Hangs on the courtyard walls and the stair tower;
+   the plaza's red crossed-swords banners stay on the north wall. */
+function lumbridgeBannerTexture(){
+ const cv=document.createElement('canvas'); cv.width=256; cv.height=384; const x=cv.getContext('2d');
+ const g=x.createLinearGradient(0,0,0,384); g.addColorStop(0,'#2e4a8f'); g.addColorStop(1,'#1d3468');
+ x.fillStyle=g; x.fillRect(0,0,256,384);
+ x.strokeStyle='#c9a227'; x.lineWidth=8; x.strokeRect(9,9,238,366);
+ x.fillStyle='#e9edf5';
+ x.beginPath(); x.moveTo(38,96); x.lineTo(128,196); x.lineTo(218,96); x.lineTo(218,158); x.lineTo(128,258); x.lineTo(38,158); x.closePath(); x.fill(); // the white chevron
+ x.fillStyle='#e9edf5';
+ for(let i=0;i<8;i++) x.fillRect(14+i*30,352,16,22); // pale fringe
+ const t=new THREE.CanvasTexture(cv); t.colorSpace=THREE.SRGBColorSpace; return t;
+}
 function rockTexture(rx,ry){
  const c=document.createElement('canvas'); c.width=c.height=128; const g=c.getContext('2d');
  g.fillStyle='#6e6a60'; g.fillRect(0,0,128,128);
@@ -2645,6 +2661,32 @@ window.showGuideAnswer=function(m){
  $('keepersheet').innerHTML=`<h3>🙋 ${esc(m.name)}</h3>
  <p style="margin-bottom:8px">“${esc(m.text)}”</p>
  <div class="btns"><button class="act" onclick="askKeeper('${m.who}')">🙋 Ask again — next step</button><button class="ghost" onclick="closeModal('keepermodal')">Close</button></div>`;
+ $('keepermodal').classList.add('open');
+};
+/* Castle courtyard (2026-12-01): Hans — tap him and the server
+   answers with your real time in the world (hans_talk), in the
+   words from Derek's Lumbridge screenshots. The Ask button rides
+   the ordinary ask-and-learn path (he is a GUIDE_KEEPER). */
+window.openHans=function(){
+ $('keepersheet').innerHTML=`<h3>🧭 Hans</h3>
+ <p style="margin-bottom:8px">Hans smiles like he has been expecting you…</p>
+ <div class="btns"><button class="ghost" onclick="closeModal('keepermodal')">Close</button></div>`;
+ $('keepermodal').classList.add('open');
+ send({type:'hans_talk'});
+};
+window.showHansAnswer=function(m){
+ if(!m.ok){ toast(m.text||'Hans is in the castle courtyard.'); return; }
+ const p=m.played||{d:0,h:0,m:0};
+ const parts=[];
+ if(p.d) parts.push(`${p.d} day${p.d===1?'':'s'}`);
+ if(p.h) parts.push(`${p.h} hour${p.h===1?'':'s'}`);
+ parts.push(`${p.m} minute${p.m===1?'':'s'}`);
+ const spent=parts.join(', ');
+ const arrived=m.daysAgo===0?'today':m.daysAgo===1?'1 day ago':`${m.daysAgo} days ago`;
+ $('keepersheet').innerHTML=`<h3>🧭 Hans</h3>
+ <p style="margin-bottom:8px">“You've spent ${spent} in the world since you arrived ${arrived}.”</p>
+ <p class="note" style="margin-bottom:8px">Total level ${m.totalLevel}. New here? This courtyard is home — the bank is beside the spawn, the shops stand at the corners, and every gate in the walls is signed. Ask me what to do any time and I'll point your next step.</p>
+ <div class="btns"><button class="act" onclick="openHans()">💬 Talk more</button><button class="act" onclick="askKeeper('hans')">🙋 Ask what to do</button><button class="ghost" onclick="closeModal('keepermodal')">Close</button></div>`;
  $('keepermodal').classList.add('open');
 };
 function buildFarm(S){
@@ -3273,6 +3315,69 @@ function buildPlaza(root){
      ban.position.set(bx,1.72,bz); scene.add(ban);
    }
  }
+ // Castle courtyard (2026-12-01, Derek's screenshots): the walls
+ // now ENCLOSE the courtyard — south, east and west runs join the
+ // north wall, standing only on the old fence lines and stopping
+ // short of every gateway arch, so no gate, path, shop, stall or
+ // route moves or closes. Blue Lumbridge banners (white chevron)
+ // hang on the courtyard faces; the red crossed-swords banners
+ // stay on the north wall above.
+ const southSegs=[castleWall(-80,45,-56,45),castleWall(-40,45,-32,45),castleWall(-16,45,-8,45),castleWall(8,45,17,45),castleWall(33,45,37,45),castleWall(53,45,80,45)];
+ castleWall(80,7,80,44); castleWall(80,-21,80,-7); // east, either side of the Goblin Camp gate gap
+ castleWall(-80,7,-80,44); castleWall(-80,-21,-80,-7); // west, either side of the Fishing Cove gate gap
+ castleWall(21,-45,41,-45); castleWall(57,-45,74,-45); // north, either side of the Wilderness gateway
+ const lumTex=lumbridgeBannerTexture();
+ function hangLumbridgeBanner(bx,bz,ry){
+   const rod=box(2.0,0.09,0.09,0x3a2a18,bx,3.05,bz,scene); rod.rotation.y=ry||0;
+   const ban=new THREE.Mesh(new THREE.PlaneGeometry(1.7,2.55),new THREE.MeshLambertMaterial({map:lumTex,side:THREE.DoubleSide}));
+   ban.position.set(bx,1.72,bz); ban.rotation.y=ry||0; scene.add(ban);
+ }
+ for(const seg of southSegs){ // the south wall's courtyard face looks north (-z)
+   for(const off of [-seg.len/4,seg.len/4]) hangLumbridgeBanner(seg.midx+off,seg.midz-0.52,0);
+ }
+ hangLumbridgeBanner(79.45,-14,Math.PI/2); hangLumbridgeBanner(79.45,25,Math.PI/2); // east wall, courtyard face (-x)
+ hangLumbridgeBanner(-79.45,-14,-Math.PI/2); hangLumbridgeBanner(-79.45,25,-Math.PI/2); // west wall, courtyard face (+x)
+ // The SPIRAL STAIR TOWER (Derek's screenshot): a crenellated
+ // stone turret in the south-west corner with a wooden spiral
+ // staircase winding up inside its open top — a landmark you can
+ // see across the courtyard. Dressing only: it stands on open
+ // grass clear of the farm, the houses and every path.
+ {
+   const tw=new THREE.Group(); tw.position.set(-72,0,36); scene.add(tw);
+   const turret=new THREE.Mesh(new THREE.CylinderGeometry(3.1,3.4,6.6,14,1,true),wallStoneMat); turret.position.y=3.3; tw.add(turret);
+   const floorDisc=new THREE.Mesh(new THREE.CylinderGeometry(3.35,3.35,0.35,14),wallStoneMat); floorDisc.position.y=0.17; tw.add(floorDisc);
+   const topDisc=new THREE.Mesh(new THREE.CylinderGeometry(3.15,3.15,0.3,14),wallStoneMat); topDisc.position.y=6.45; tw.add(topDisc);
+   for(let i=0;i<9;i++){ const a=i/9*Math.PI*2; const mer=boxM(0.62,0.6,0.62,wallStoneMat,Math.sin(a)*3.05,6.9,Math.cos(a)*3.05,tw); mer.rotation.y=a; } // crenellations
+   const stairMat=new THREE.MeshLambertMaterial({map:woodTexture('#7a5a30')});
+   for(let i=0;i<15;i++){ const a=i*0.52, r=1.95; const step=new THREE.Mesh(new THREE.BoxGeometry(1.7,0.16,0.85),stairMat); step.position.set(Math.sin(a)*r,0.55+i*0.4,Math.cos(a)*r); step.rotation.y=a; tw.add(step); } // the spiral itself
+   const newel=new THREE.Mesh(new THREE.CylinderGeometry(0.16,0.16,6.2,8),stairMat); newel.position.y=3.3; tw.add(newel);
+   box(1.1,2.0,0.14,0x2a1c0e,0,1.0,3.32,tw); // dark wooden door, courtyard side
+   const tb=new THREE.Mesh(new THREE.PlaneGeometry(1.5,2.25),new THREE.MeshLambertMaterial({map:lumTex,side:THREE.DoubleSide})); tb.position.set(1.9,4.6,2.75); tb.rotation.y=Math.PI/4; tw.add(tb); // a blue banner on the tower
+   shadowify(tw);
+   const twlabel=document.createElement('div'); twlabel.className='plabel';
+   twlabel.innerHTML=`<div class="nname">🌀 Castle Stair Tower</div>`;
+   $('labels').appendChild(twlabel);
+   worldLabels.push({el:twlabel,x:-72,y:8.2,z:36,area:'plaza',kind:'static'});
+ }
+ // HANS (Derek's screenshots): the courtyard guide, standing just
+ // south-east of the spawn in a brown robe, long hair — talk to
+ // him for your time-in-the-world, like Hans in Lumbridge.
+ {
+   const hg=new THREE.Group(); hg.position.set(8,0,7); scene.add(hg);
+   const hLegG=new THREE.CylinderGeometry(0.10,0.12,0.7,8), hLegM=new THREE.MeshLambertMaterial({color:0x3a2e20});
+   const hLegL=new THREE.Mesh(hLegG,hLegM); hLegL.position.set(-0.16,0.35,0); hg.add(hLegL);
+   const hLegR=new THREE.Mesh(hLegG,hLegM); hLegR.position.set(0.16,0.35,0); hg.add(hLegR);
+   const hRobe=new THREE.Mesh(new THREE.CylinderGeometry(0.34,0.44,0.85,12),new THREE.MeshLambertMaterial({color:0x7a5c38})); hRobe.position.y=1.1; hg.add(hRobe);
+   const hHead=new THREE.Mesh(new THREE.SphereGeometry(0.26,12,10),new THREE.MeshLambertMaterial({color:0xd9a066})); hHead.position.y=1.75; hg.add(hHead);
+   const hairMat=new THREE.MeshLambertMaterial({color:0x5a4020});
+   const hairBack=box(0.44,0.85,0.10,0x5a4020,0,1.62,-0.22,hg); // long hair down his back
+   const hairTop=new THREE.Mesh(new THREE.SphereGeometry(0.27,12,8),hairMat); hairTop.position.set(0,1.84,-0.03); hg.add(hairTop);
+   shadowify(hg);
+   const hlabel=document.createElement('div'); hlabel.className='plabel';
+   hlabel.innerHTML=`<div class="nname">🧭 Hans</div>`;
+   $('labels').appendChild(hlabel);
+   worldLabels.push({el:hlabel,x:8,y:3.1,z:7,area:'plaza',kind:'static'});
+ }
  // Graphics pass (2026-12-01): brick dressing from Derek's picture —
  // a brick wainscot along the plaza face of the north walls and
  // brick skirts at the plaza houses' feet. Dressing only: it stands
@@ -3425,7 +3530,7 @@ function buildPlaza(root){
  // farm (rect), the houses (circles) and the dais ring (rect).
  const PLAZA_EX45={
   rects:[[-42,-27,42,27],[-29,24,-7,39],[-13,-40,13,-22],[3.0,6.5,3.9,20.5],[-3.9,6.5,-3.0,20.5]], // last two: Stage 47 hedges
-  circles:[[-64,-18,5.5],[64,-18,5.5],[38,40,5.5],[-30,41,5.5],[24,-41,5.5],[-38,-41,5.5],[-19,-41,5.5],[56,-40,5.5],[70,15,5.5],[58,40,5.5],[-56,39,5.5],[-71,-7,5.5],[16,13,2.6]], // Stage 47: the seven new houses + the well
+  circles:[[-64,-18,5.5],[64,-18,5.5],[38,40,5.5],[-30,41,5.5],[24,-41,5.5],[-38,-41,5.5],[-19,-41,5.5],[56,-40,5.5],[70,15,5.5],[58,40,5.5],[-56,39,5.5],[-71,-7,5.5],[16,13,2.6],[-72,36,4.4]], // Stage 47: the seven new houses + the well; last: the Castle Stair Tower (2026-12-01)
   segments:[[0,2,0,-27,2.4],[9,-27,9,-43,2.2],[0,2,0,44,2.4],[-2,0,-79,0,2.4],[2,0,79,0,2.4],[0,0,-44,-21,2.2],[0,0,44,-21,2.2],[0,0,44,21,2.2],[0,0,-44,21,2.2],[-14,-16,14,-16,2.0],[-6,6,-60,31,2.2],[-60,31,-77,42,2.0],[-16,14,-48,43,2.2],[-44,-21,-48,-43,2.2],[-48,-43,-77,-43,2.0],[44,-21,77,-41,2.2],[44,21,77,41,2.2],[0,0,7.5,1.9,1.8],[-38,-38,-38,-27.5,1.8],[-19,-38,-19,-27.5,1.8],[56,-37,56,-28.6,1.8],[58,37,58,30.2,1.8],[-56,36,-57,30.5,1.8],[-68,-7,-58,-1,1.8]], // last six: Stage 47 door spurs
  };
  buildLivingGrass45(scene,'plaza',{...PLAZA_EX45,count:2400,seed:4501,colA:0x2f5b24,colB:0x74b34e});
@@ -8700,6 +8805,13 @@ function handleTap(cx,cy){
  if(curArea==='plaza'){
    const ns=projectTo(sx2w(PK_NOOB_PLAZA_POS.x),1.4,sy2w(PK_NOOB_PLAZA_POS.y));
    if(ns&&Math.hypot(ns.x-cx,ns.y-cy)<52){ spawnTapSplat(PK_NOOB_PLAZA_POS.x,PK_NOOB_PLAZA_POS.y,true); openPkNoob(); return; }
+ }
+ // Castle courtyard (2026-12-01): Hans, the courtyard guide (the
+ // same keeper tap pattern — his figure stands at world (8,7),
+ // server (880,520), just south-east of the spawn).
+ if(curArea==='plaza'){
+   const ns=projectTo(8,1.4,7);
+   if(ns&&Math.hypot(ns.x-cx,ns.y-cy)<52){ spawnTapSplat(880,520,true); openHans(); return; }
  }
  // Feel-fixes: Ranger Fern at the Ranger Camp (the PK Noob tap pattern).
  if(curArea==='range'){
